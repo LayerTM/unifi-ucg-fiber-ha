@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -192,3 +193,23 @@ async def test_withdrawn_speedtest_entity_is_removed_on_upgrade(
         registry.async_get_entity_id("binary_sensor", DOMAIN, f"{config_entry.unique_id}_internet")
         is not None
     )
+
+
+async def test_hub_firmware_follows_the_console_after_setup(
+    hass: HomeAssistant, config_entry: MockConfigEntry, mock_client: AsyncMock
+) -> None:
+    """A console update after setup reaches the device card without a reload."""
+    await _setup(hass, config_entry, mock_client)
+    registry = dr.async_get(hass)
+    hub_id = config_entry.runtime_data.coordinator.hub_device_id
+    assert hub_id is not None
+    old = registry.async_get(hub_id).sw_version
+    assert old and old != "9.9.9"
+
+    sysinfo = mock_client.get_sysinfo.return_value
+    mock_client.get_sysinfo = AsyncMock(return_value=replace(sysinfo, console_version="9.9.9"))
+    await config_entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert registry.async_get(hub_id).sw_version == "9.9.9"
+    assert config_entry.state is ConfigEntryState.LOADED

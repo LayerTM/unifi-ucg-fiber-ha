@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -159,9 +159,34 @@ async def async_setup_entry(hass: HomeAssistant, entry: GatewayConfigEntry) -> b
         config_entry_id=entry.entry_id, **hub_device_fields(coordinator)
     )
     coordinator.hub_device_id = hub.id
+    entry.async_on_unload(coordinator.async_add_listener(_hub_firmware_follower(hass, coordinator)))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return _succeeded()
+
+
+def _hub_firmware_follower(
+    hass: HomeAssistant, coordinator: GatewayDataUpdateCoordinator
+) -> Callable[[], None]:
+    """Keep the hub's firmware version in the device registry current.
+
+    Home Assistant applies an entity's device info only when the entity is added,
+    so a console updated while Home Assistant runs would keep showing the old
+    version until a reload. The registry is told here, once per update for the
+    whole device, whatever entities exist.
+    """
+
+    @callback
+    def _follow() -> None:
+        hub_id = coordinator.hub_device_id
+        registry = dr.async_get(hass)
+        if hub_id is None or not isinstance(hub := registry.async_get(hub_id), DeviceEntry):
+            return
+        sw_version = hub_device_fields(coordinator)["sw_version"]
+        if sw_version != hub.sw_version:
+            registry.async_update_device(hub_id, sw_version=sw_version)
+
+    return _follow
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: GatewayConfigEntry) -> bool | None:
