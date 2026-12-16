@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- The uptime sensors of the gateway and its WAN links no longer record a new
+  time on most polls. The boot time now stays the same until the gateway
+  restarts or the link reconnects.
+
 ## [0.3.2]
 
 ### Fixed

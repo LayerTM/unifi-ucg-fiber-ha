@@ -6,8 +6,8 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
-from datetime import timedelta
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -54,6 +54,24 @@ class GwData:
     console_backup: ConsoleBackup | None = None
     new_log_entries: tuple[SystemLogEntry, ...] = ()
     """System-log entries first seen in this update, oldest first."""
+    boot_time: datetime | None = None
+    """When the gateway booted; steady from poll to poll (see `_steady`)."""
+    wan_boot_times: dict[str, datetime | None] = field(default_factory=dict)
+    """When each WAN link came up, by WAN id; steady like `boot_time`."""
+
+
+# A boot time is "now minus the reported uptime", with the uptime in whole seconds
+# and read a request's duration ago, so it wanders by seconds between polls. A
+# real restart or link reset moves it by the whole previous uptime plus the
+# outage. 30 s is well above the first and well below the second.
+BOOT_TIME_TOLERANCE = timedelta(seconds=30)
+
+
+def _steady(previous: datetime | None, current: datetime | None) -> datetime | None:
+    """Keep *previous* while *current* is only measurement noise away from it."""
+    if previous is None or current is None:
+        return current
+    return previous if abs(current - previous) <= BOOT_TIME_TOLERANCE else current
 
 
 class GatewayDataUpdateCoordinator(DataUpdateCoordinator[GwData]):
@@ -103,6 +121,10 @@ class GatewayDataUpdateCoordinator(DataUpdateCoordinator[GwData]):
     async def _async_update_data(self) -> GwData:
         try:
             device = await self.client.get_device()
+            # Derived here, right after the read, so the other requests' duration
+            # does not count as uptime.
+            boot_time = device.uptime_since
+            wan_boot_times = {wan.id: wan.uptime_since for wan in device.wans}
             caps = self.capabilities
             start_ms, end_ms = self._log_cursor.window(int(time.time() * 1000))
             backup_due = caps.console_backup and (
@@ -147,6 +169,7 @@ class GatewayDataUpdateCoordinator(DataUpdateCoordinator[GwData]):
             self._backup_read_at is not None
             and time.monotonic() - self._backup_read_at <= BACKUP_STALE_S
         )
+        previous: GwData | None = self.data
         return GwData(
             device=device,
             health=health,
@@ -154,6 +177,11 @@ class GatewayDataUpdateCoordinator(DataUpdateCoordinator[GwData]):
             dashboard=dashboard,
             console_backup=self._backup if backup_fresh else None,
             new_log_entries=new_entries,
+            boot_time=_steady(previous.boot_time if previous else None, boot_time),
+            wan_boot_times={
+                wan_id: _steady(previous.wan_boot_times.get(wan_id) if previous else None, since)
+                for wan_id, since in wan_boot_times.items()
+            },
         )
 
 
