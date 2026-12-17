@@ -9,8 +9,13 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from custom_components.unifi_gateway_rest import coordinator as coordinator_module
-from custom_components.unifi_gateway_rest.aiounifigw import Capabilities, SystemIdentity
-from custom_components.unifi_gateway_rest.const import DOMAIN
+from custom_components.unifi_gateway_rest.aiounifigw import (
+    Capabilities,
+    GwApiError,
+    SystemIdentity,
+)
+from custom_components.unifi_gateway_rest.const import AUTH_PASSWORD, CONF_AUTH_METHOD, DOMAIN
+from homeassistant.const import CONF_API_KEY, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
@@ -128,32 +133,48 @@ async def test_console_backup_entities_are_removed_when_the_schedule_is_no_longe
     assert _state(hass, config_entry, "sensor", "cpu") == "20.0"
 
 
-async def test_console_backup_entities_survive_while_the_schedule_is_offered(
+async def test_console_backup_entities_survive_a_failed_read_of_the_schedule(
     hass: HomeAssistant, config_entry: MockConfigEntry, mock_client: AsyncMock
 ) -> None:
-    mock_client.get_identity = AsyncMock(return_value=_identity("api_system_session.json"))
-    await _setup(hass, config_entry, mock_client, WITH_BACKUP)
-    registry = er.async_get(hass)
-    before = {
-        entry.entity_id
-        for entry in er.async_entries_for_config_entry(registry, config_entry.entry_id)
-        if "console_" in entry.unique_id
-    }
-    assert len(before) == 2
+    """A session entry keeps them when the console answers 500 at setup.
 
-    with patch.multiple(
-        "custom_components.unifi_gateway_rest",
-        GatewayClient=lambda *a, **k: mock_client,
-        probe=AsyncMock(return_value=WITH_BACKUP),
-    ):
-        assert await hass.config_entries.async_reload(config_entry.entry_id)
+    The probe reads that as "no schedule offered", exactly as it reads an API
+    key. Only the entry's auth method is a fact that cannot flicker, so a
+    failed read at a reload must leave the registry as it was: before, the
+    entities were merely unavailable until the next reload.
+    """
+    session_entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=config_entry.unique_id,
+        title=config_entry.title,
+        data={
+            **{k: v for k, v in config_entry.data.items() if k != CONF_API_KEY},
+            CONF_AUTH_METHOD: AUTH_PASSWORD,
+            CONF_USERNAME: "admin",
+            CONF_PASSWORD: "secret",
+        },
+    )
+    session_entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    kept = [
+        registry.async_get_or_create(
+            platform,
+            DOMAIN,
+            f"{session_entry.unique_id}_{key}",
+            config_entry=session_entry,
+        )
+        for platform, key in (
+            ("binary_sensor", "console_auto_backup"),
+            ("sensor", "console_backup_frequency"),
+        )
+    ]
+    mock_client.get_identity = AsyncMock(side_effect=GwApiError("HTTP 500"))
+    with patch("custom_components.unifi_gateway_rest.GatewayClient", lambda *a, **k: mock_client):
+        assert await hass.config_entries.async_setup(session_entry.entry_id)
         await hass.async_block_till_done()
-    after = {
-        entry.entity_id
-        for entry in er.async_entries_for_config_entry(registry, config_entry.entry_id)
-        if "console_" in entry.unique_id
-    }
-    assert after == before
+
+    assert session_entry.runtime_data.coordinator.capabilities.console_backup is False
+    assert all(registry.async_get(entry.entity_id) is not None for entry in kept)
 
 
 def test_the_pruned_suffixes_are_the_entities_the_platforms_describe() -> None:
