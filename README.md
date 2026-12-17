@@ -239,8 +239,8 @@ network management.
 ## Supported devices
 
 Any UniFi OS console running the UniFi Network application and reachable on your
-LAN. Verified against a **UCG-Fiber** (`UDMA6A8`) on **UniFi OS 6.0.17 / Network
-11.0.104** and Network 11.1.61; the UDM / UXG / UCG family is expected to work — telemetry a given
+LAN. Verified against a **UCG-Fiber** (`UDMA6A8`) on **UniFi OS 6.1.11 (release
+candidate) / Network 11.1.65 (release candidate)**; the UDM / UXG / UCG family is expected to work — telemetry a given
 model does not report is simply omitted (entities are capability-gated). Devices
 are identified by their MAC, so one Home Assistant can monitor several gateways.
 
