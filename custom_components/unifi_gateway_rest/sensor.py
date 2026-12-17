@@ -45,7 +45,7 @@ class GatewaySensorDescription(SensorEntityDescription):
 class GatewayWanSensorDescription(SensorEntityDescription):
     """Per-WAN sensor bound to a Wan accessor."""
 
-    value_fn: Callable[[Wan], StateType | datetime]
+    value_fn: Callable[[Wan, GwData], StateType | datetime]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -103,7 +103,7 @@ SENSORS: tuple[GatewaySensorDescription, ...] = (
         translation_key="uptime",
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda d: d.device.uptime_since,
+        value_fn=lambda d: d.boot_time,
     ),
     GatewaySensorDescription(
         key="storage_usage",
@@ -249,14 +249,14 @@ WAN_SENSORS: tuple[GatewayWanSensorDescription, ...] = (
         translation_key="wan_ip",
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        value_fn=lambda w: w.ip or None,
+        value_fn=lambda w, _: w.ip or None,
     ),
     GatewayWanSensorDescription(
         key="latency",
         translation_key="wan_latency",
         native_unit_of_measurement=UnitOfTime.MILLISECONDS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda w: w.latency_ms,
+        value_fn=lambda w, _: w.latency_ms,
     ),
     GatewayWanSensorDescription(
         key="availability",
@@ -264,7 +264,7 @@ WAN_SENSORS: tuple[GatewayWanSensorDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=2,
-        value_fn=lambda w: w.availability,
+        value_fn=lambda w, _: w.availability,
     ),
     GatewayWanSensorDescription(
         key="link_speed",
@@ -272,7 +272,7 @@ WAN_SENSORS: tuple[GatewayWanSensorDescription, ...] = (
         device_class=SensorDeviceClass.DATA_RATE,
         native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda w: w.speed or None,
+        value_fn=lambda w, _: w.speed or None,
     ),
     GatewayWanSensorDescription(
         key="throughput_rx",
@@ -282,7 +282,7 @@ WAN_SENSORS: tuple[GatewayWanSensorDescription, ...] = (
         suggested_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=2,
-        value_fn=lambda w: w.rx_rate_bps,
+        value_fn=lambda w, _: w.rx_rate_bps,
     ),
     GatewayWanSensorDescription(
         key="throughput_tx",
@@ -292,7 +292,7 @@ WAN_SENSORS: tuple[GatewayWanSensorDescription, ...] = (
         suggested_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=2,
-        value_fn=lambda w: w.tx_rate_bps,
+        value_fn=lambda w, _: w.tx_rate_bps,
     ),
     GatewayWanSensorDescription(
         key="uptime",
@@ -300,14 +300,14 @@ WAN_SENSORS: tuple[GatewayWanSensorDescription, ...] = (
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        value_fn=lambda w: w.uptime_since,
+        value_fn=lambda w, d: d.wan_boot_times.get(w.id),
     ),
     GatewayWanSensorDescription(
         key="media",
         translation_key="wan_media",
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
-        value_fn=lambda w: w.media or None,
+        value_fn=lambda w, _: w.media or None,
     ),
     GatewayWanSensorDescription(
         key="total_rx",
@@ -319,7 +319,7 @@ WAN_SENSORS: tuple[GatewayWanSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
         suggested_display_precision=2,
-        value_fn=lambda w: w.rx_bytes,
+        value_fn=lambda w, _: w.rx_bytes,
     ),
     GatewayWanSensorDescription(
         key="total_tx",
@@ -331,7 +331,7 @@ WAN_SENSORS: tuple[GatewayWanSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
         suggested_display_precision=2,
-        value_fn=lambda w: w.tx_bytes,
+        value_fn=lambda w, _: w.tx_bytes,
     ),
 )
 
@@ -465,7 +465,9 @@ class GatewayWanSensor(GatewayWanEntity, SensorEntity):
     @property
     def native_value(self) -> StateType | datetime:
         wan = self.wan
-        return self.entity_description.value_fn(wan) if wan is not None else None
+        if wan is None:
+            return None
+        return self.entity_description.value_fn(wan, self.coordinator.data)
 
 
 class GatewayWanQualitySensor(GatewayWanEntity, SensorEntity):
