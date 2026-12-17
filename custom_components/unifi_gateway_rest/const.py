@@ -29,6 +29,14 @@ CONTROL_PLATFORMS: Final = (Platform.BUTTON,)
 # permanently unavailable. Withdrawing another entity is one line here.
 WITHDRAWN_UNIQUE_ID_SUFFIXES: Final = ("_speedtest_in_progress",)
 
+# Entities only a console administrator's session is offered: the backup schedule
+# is in the /api/system payload of a session login and never in an API key's. An
+# entry changed from a local account to an API key stops describing them, and the
+# registry keeps what a platform stops describing, so they would stay on the
+# device page unavailable. Keyed on the auth method, not on what the probe read:
+# a failed read of a session entry's schedule must not delete anything.
+SESSION_ONLY_UNIQUE_ID_SUFFIXES: Final = ("_console_auto_backup", "_console_backup_frequency")
+
 # config-entry keys (host/port/username/password/api_key/verify_ssl reuse HA consts)
 CONF_AUTH_METHOD: Final = "auth_method"
 AUTH_API_KEY: Final = "api_key"

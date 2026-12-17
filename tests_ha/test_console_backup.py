@@ -9,8 +9,13 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from custom_components.unifi_gateway_rest import coordinator as coordinator_module
-from custom_components.unifi_gateway_rest.aiounifigw import Capabilities, SystemIdentity
-from custom_components.unifi_gateway_rest.const import DOMAIN
+from custom_components.unifi_gateway_rest.aiounifigw import (
+    Capabilities,
+    GwApiError,
+    SystemIdentity,
+)
+from custom_components.unifi_gateway_rest.const import AUTH_PASSWORD, CONF_AUTH_METHOD, DOMAIN
+from homeassistant.const import CONF_API_KEY, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
@@ -96,3 +101,86 @@ async def test_no_console_backup_entities_without_the_schedule(
     assert _state(hass, config_entry, "binary_sensor", "console_auto_backup") is None
     assert _state(hass, config_entry, "sensor", "console_backup_frequency") is None
     mock_client.get_identity.assert_not_called()
+
+
+async def test_console_backup_entities_are_removed_from_an_api_key_entry(
+    hass: HomeAssistant, config_entry: MockConfigEntry, mock_client: AsyncMock
+) -> None:
+    """Switching an entry from a local account to an API key leaves them behind otherwise.
+
+    Only a console administrator's session receives the schedule, so after the
+    change the platforms stop describing the two entities and the registry
+    keeps them on the device page, permanently unavailable.
+    """
+    config_entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    stale = [
+        registry.async_get_or_create(
+            platform,
+            DOMAIN,
+            f"{config_entry.unique_id}_{key}",
+            config_entry=config_entry,
+        )
+        for platform, key in (
+            ("binary_sensor", "console_auto_backup"),
+            ("sensor", "console_backup_frequency"),
+        )
+    ]
+    await _setup(hass, config_entry, mock_client, WITHOUT_BACKUP)
+
+    assert all(registry.async_get(entry.entity_id) is None for entry in stale)
+    # the rest of the same platforms is untouched
+    assert _state(hass, config_entry, "sensor", "cpu") == "20.0"
+
+
+async def test_console_backup_entities_survive_a_failed_read_of_the_schedule(
+    hass: HomeAssistant, config_entry: MockConfigEntry, mock_client: AsyncMock
+) -> None:
+    """A session entry keeps them when the console answers 500 at setup.
+
+    The probe reads that as "no schedule offered", exactly as it reads an API
+    key. Only the entry's auth method is a fact that cannot flicker, so a
+    failed read at a reload must leave the registry as it was: before, the
+    entities were merely unavailable until the next reload.
+    """
+    session_entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=config_entry.unique_id,
+        title=config_entry.title,
+        data={
+            **{k: v for k, v in config_entry.data.items() if k != CONF_API_KEY},
+            CONF_AUTH_METHOD: AUTH_PASSWORD,
+            CONF_USERNAME: "admin",
+            CONF_PASSWORD: "secret",
+        },
+    )
+    session_entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    kept = [
+        registry.async_get_or_create(
+            platform,
+            DOMAIN,
+            f"{session_entry.unique_id}_{key}",
+            config_entry=session_entry,
+        )
+        for platform, key in (
+            ("binary_sensor", "console_auto_backup"),
+            ("sensor", "console_backup_frequency"),
+        )
+    ]
+    mock_client.get_identity = AsyncMock(side_effect=GwApiError("HTTP 500"))
+    with patch("custom_components.unifi_gateway_rest.GatewayClient", lambda *a, **k: mock_client):
+        assert await hass.config_entries.async_setup(session_entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert session_entry.runtime_data.coordinator.capabilities.console_backup is False
+    assert all(registry.async_get(entry.entity_id) is not None for entry in kept)
+
+
+def test_the_pruned_suffixes_are_the_entities_the_platforms_describe() -> None:
+    from custom_components.unifi_gateway_rest.binary_sensor import CONSOLE_BACKUP_BINARY_SENSORS
+    from custom_components.unifi_gateway_rest.const import SESSION_ONLY_UNIQUE_ID_SUFFIXES
+    from custom_components.unifi_gateway_rest.sensor import CONSOLE_BACKUP_SENSORS
+
+    described = {d.key for d in (*CONSOLE_BACKUP_BINARY_SENSORS, *CONSOLE_BACKUP_SENSORS)}
+    assert {s.removeprefix("_") for s in SESSION_ONLY_UNIQUE_ID_SUFFIXES} == described

@@ -63,8 +63,10 @@ class GwData:
 # A boot time is "now minus the reported uptime", with the uptime in whole seconds
 # and read a request's duration ago, so it wanders by seconds between polls. A
 # real restart or link reset moves it by the whole previous uptime plus the
-# outage. 30 s is well above the first and well below the second.
-BOOT_TIME_TOLERANCE = timedelta(seconds=30)
+# outage. The gateway also refreshes its uptime only in steps of about 30 s, so a
+# stale read followed by a fresh one differ by more than 30 s. Twice the step is
+# above that noise and still far below a restart.
+BOOT_TIME_TOLERANCE = timedelta(seconds=60)
 
 
 def _steady(previous: datetime | None, current: datetime | None) -> datetime | None:
