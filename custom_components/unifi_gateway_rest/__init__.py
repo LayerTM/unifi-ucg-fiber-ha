@@ -26,7 +26,6 @@ from homeassistant.helpers.device_registry import DeviceEntry
 
 from .aiounifigw import (
     ApiKeyAuth,
-    Capabilities,
     GatewayActionClient,
     GatewayClient,
     GwApiError,
@@ -39,7 +38,8 @@ from .aiounifigw import (
 )
 from .aiounifigw.auth import AbstractAuth
 from .const import (
-    CAPABILITY_GATED_UNIQUE_ID_SUFFIXES,
+    AUTH_API_KEY,
+    CONF_AUTH_METHOD,
     CONF_ENABLE_CONTROLS,
     CONF_SITE,
     CONTROL_PLATFORMS,
@@ -50,6 +50,7 @@ from .const import (
     DOMAIN,
     ISSUE_TLS_INSECURE,
     PLATFORMS,
+    SESSION_ONLY_UNIQUE_ID_SUFFIXES,
     WITHDRAWN_UNIQUE_ID_SUFFIXES,
 )
 from .coordinator import GatewayDataUpdateCoordinator
@@ -153,7 +154,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GatewayConfigEntry) -> b
 
     _async_prune_control_entities(hass, entry, keep=action_client is not None)
     _async_prune_withdrawn_entities(hass, entry)
-    _async_prune_unoffered_entities(hass, entry, coordinator.capabilities)
+    _async_prune_session_only_entities(hass, entry)
 
     entry.runtime_data = GatewayRuntimeData(coordinator, action_client)
     # Register the hub before the platforms load: a sub-device can only be linked
@@ -290,23 +291,20 @@ def _async_prune_withdrawn_entities(hass: HomeAssistant, entry: GatewayConfigEnt
             registry.async_remove(existing.entity_id)
 
 
-def _async_prune_unoffered_entities(
-    hass: HomeAssistant, entry: GatewayConfigEntry, capabilities: Capabilities
-) -> None:
-    """Remove the entities of a capability the gateway no longer offers this entry.
+def _async_prune_session_only_entities(hass: HomeAssistant, entry: GatewayConfigEntry) -> None:
+    """Remove the entities only a local account is offered from an API-key entry.
 
-    The platforms stop describing them; the registry entry would outlive that
-    and stay on the device page, unavailable. A capability that comes back
-    recreates them under the same unique ids (Home Assistant restores a removed
-    entry's entity id and customisations).
+    The platforms stop describing them when an entry changes from a local account
+    to an API key; the registry entry would outlive that and stay on the device
+    page, unavailable. Only the auth method decides: it cannot flicker the way a
+    failed read of the schedule can.
     """
+    if entry.data.get(CONF_AUTH_METHOD) != AUTH_API_KEY:
+        return
     registry = er.async_get(hass)
-    for capability, suffixes in CAPABILITY_GATED_UNIQUE_ID_SUFFIXES.items():
-        if getattr(capabilities, capability):
-            continue
-        for existing in er.async_entries_for_config_entry(registry, entry.entry_id):
-            if existing.unique_id.endswith(suffixes):
-                registry.async_remove(existing.entity_id)
+    for existing in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if existing.unique_id.endswith(SESSION_ONLY_UNIQUE_ID_SUFFIXES):
+            registry.async_remove(existing.entity_id)
 
 
 def _async_review_tls(hass: HomeAssistant, entry: GatewayConfigEntry) -> None:

@@ -103,7 +103,7 @@ async def test_no_console_backup_entities_without_the_schedule(
     mock_client.get_identity.assert_not_called()
 
 
-async def test_console_backup_entities_are_removed_when_the_schedule_is_no_longer_offered(
+async def test_console_backup_entities_are_removed_from_an_api_key_entry(
     hass: HomeAssistant, config_entry: MockConfigEntry, mock_client: AsyncMock
 ) -> None:
     """Switching an entry from a local account to an API key leaves them behind otherwise.
@@ -179,10 +179,8 @@ async def test_console_backup_entities_survive_a_failed_read_of_the_schedule(
 
 def test_the_pruned_suffixes_are_the_entities_the_platforms_describe() -> None:
     from custom_components.unifi_gateway_rest.binary_sensor import CONSOLE_BACKUP_BINARY_SENSORS
-    from custom_components.unifi_gateway_rest.const import CAPABILITY_GATED_UNIQUE_ID_SUFFIXES
+    from custom_components.unifi_gateway_rest.const import SESSION_ONLY_UNIQUE_ID_SUFFIXES
     from custom_components.unifi_gateway_rest.sensor import CONSOLE_BACKUP_SENSORS
 
     described = {d.key for d in (*CONSOLE_BACKUP_BINARY_SENSORS, *CONSOLE_BACKUP_SENSORS)}
-    assert {s.removeprefix("_") for s in CAPABILITY_GATED_UNIQUE_ID_SUFFIXES["console_backup"]} == (
-        described
-    )
+    assert {s.removeprefix("_") for s in SESSION_ONLY_UNIQUE_ID_SUFFIXES} == described
