@@ -9,7 +9,11 @@ All notable changes to this project are documented here. The format is based on
 
 - The uptime sensors of the gateway and its WAN links no longer record a new
   time on most polls. The boot time now stays the same until the gateway
-  restarts or the link reconnects.
+  restarts or the link reconnects. The gateway refreshes its uptime only in
+  steps of about 30 s, so readings up to a minute apart count as the same boot.
+- The console's backup sensors are removed when an entry is changed from a
+  local account to an API key. The schedule is only offered to a local account,
+  so they stayed on the device page as unavailable.
 
 ## [0.3.2]
 

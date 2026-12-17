@@ -77,3 +77,42 @@ async def test_boot_time_survives_request_jitter_and_follows_a_reboot(
     await coordinator.async_refresh()
     rebooted = boot + timedelta(seconds=86_400 + 600 - 120)
     assert shown() == {rebooted.isoformat()}
+
+
+async def test_boot_time_survives_the_gateways_thirty_second_uptime_step(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_client: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The gateway reports uptime in steps of about 30 s, so a boot time wanders by that much.
+
+    One poll that reads a stale value and the next a fresh one differ by the whole
+    step plus the request time, which is more than 30 s. Anything within twice the
+    step is the same boot; a real restart moves it by the previous uptime.
+    """
+    now = _START
+    monkeypatch.setattr(models, "_now", lambda: now)
+    mock_client.get_device = AsyncMock(return_value=_device(86_400))
+    await _setup(hass, config_entry, mock_client, Capabilities(True, True, True))
+    coordinator = config_entry.runtime_data.coordinator
+    entity_id = next(
+        entry.entity_id
+        for entry in er.async_entries_for_config_entry(er.async_get(hass), config_entry.entry_id)
+        if entry.translation_key == "uptime"
+    )
+    boot = datetime.fromtimestamp(_START - 86_400, tz=UTC)
+    assert hass.states.get(entity_id).state == boot.isoformat()
+
+    # a stale first read followed by a fresh one: 30.4 s apart
+    now = _START + 30.4
+    mock_client.get_device.return_value = _device(86_400)
+    await coordinator.async_refresh()
+    assert hass.states.get(entity_id).state == boot.isoformat()
+
+    # a restart 90 s later is a new boot, never absorbed as noise
+    now = _START + 120.0
+    mock_client.get_device.return_value = _device(10)
+    await coordinator.async_refresh()
+    moved = datetime.fromtimestamp(_START + 120.0 - 10, tz=UTC)
+    assert hass.states.get(entity_id).state == moved.isoformat()

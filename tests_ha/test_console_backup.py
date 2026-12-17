@@ -96,3 +96,72 @@ async def test_no_console_backup_entities_without_the_schedule(
     assert _state(hass, config_entry, "binary_sensor", "console_auto_backup") is None
     assert _state(hass, config_entry, "sensor", "console_backup_frequency") is None
     mock_client.get_identity.assert_not_called()
+
+
+async def test_console_backup_entities_are_removed_when_the_schedule_is_no_longer_offered(
+    hass: HomeAssistant, config_entry: MockConfigEntry, mock_client: AsyncMock
+) -> None:
+    """Switching an entry from a local account to an API key leaves them behind otherwise.
+
+    Only a console administrator's session receives the schedule, so after the
+    change the platforms stop describing the two entities and the registry
+    keeps them on the device page, permanently unavailable.
+    """
+    config_entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    stale = [
+        registry.async_get_or_create(
+            platform,
+            DOMAIN,
+            f"{config_entry.unique_id}_{key}",
+            config_entry=config_entry,
+        )
+        for platform, key in (
+            ("binary_sensor", "console_auto_backup"),
+            ("sensor", "console_backup_frequency"),
+        )
+    ]
+    await _setup(hass, config_entry, mock_client, WITHOUT_BACKUP)
+
+    assert all(registry.async_get(entry.entity_id) is None for entry in stale)
+    # the rest of the same platforms is untouched
+    assert _state(hass, config_entry, "sensor", "cpu") == "20.0"
+
+
+async def test_console_backup_entities_survive_while_the_schedule_is_offered(
+    hass: HomeAssistant, config_entry: MockConfigEntry, mock_client: AsyncMock
+) -> None:
+    mock_client.get_identity = AsyncMock(return_value=_identity("api_system_session.json"))
+    await _setup(hass, config_entry, mock_client, WITH_BACKUP)
+    registry = er.async_get(hass)
+    before = {
+        entry.entity_id
+        for entry in er.async_entries_for_config_entry(registry, config_entry.entry_id)
+        if "console_" in entry.unique_id
+    }
+    assert len(before) == 2
+
+    with patch.multiple(
+        "custom_components.unifi_gateway_rest",
+        GatewayClient=lambda *a, **k: mock_client,
+        probe=AsyncMock(return_value=WITH_BACKUP),
+    ):
+        assert await hass.config_entries.async_reload(config_entry.entry_id)
+        await hass.async_block_till_done()
+    after = {
+        entry.entity_id
+        for entry in er.async_entries_for_config_entry(registry, config_entry.entry_id)
+        if "console_" in entry.unique_id
+    }
+    assert after == before
+
+
+def test_the_pruned_suffixes_are_the_entities_the_platforms_describe() -> None:
+    from custom_components.unifi_gateway_rest.binary_sensor import CONSOLE_BACKUP_BINARY_SENSORS
+    from custom_components.unifi_gateway_rest.const import CAPABILITY_GATED_UNIQUE_ID_SUFFIXES
+    from custom_components.unifi_gateway_rest.sensor import CONSOLE_BACKUP_SENSORS
+
+    described = {d.key for d in (*CONSOLE_BACKUP_BINARY_SENSORS, *CONSOLE_BACKUP_SENSORS)}
+    assert {s.removeprefix("_") for s in CAPABILITY_GATED_UNIQUE_ID_SUFFIXES["console_backup"]} == (
+        described
+    )

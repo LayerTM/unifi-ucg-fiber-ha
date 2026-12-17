@@ -26,6 +26,7 @@ from homeassistant.helpers.device_registry import DeviceEntry
 
 from .aiounifigw import (
     ApiKeyAuth,
+    Capabilities,
     GatewayActionClient,
     GatewayClient,
     GwApiError,
@@ -38,6 +39,7 @@ from .aiounifigw import (
 )
 from .aiounifigw.auth import AbstractAuth
 from .const import (
+    CAPABILITY_GATED_UNIQUE_ID_SUFFIXES,
     CONF_ENABLE_CONTROLS,
     CONF_SITE,
     CONTROL_PLATFORMS,
@@ -151,6 +153,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GatewayConfigEntry) -> b
 
     _async_prune_control_entities(hass, entry, keep=action_client is not None)
     _async_prune_withdrawn_entities(hass, entry)
+    _async_prune_unoffered_entities(hass, entry, coordinator.capabilities)
 
     entry.runtime_data = GatewayRuntimeData(coordinator, action_client)
     # Register the hub before the platforms load: a sub-device can only be linked
@@ -285,6 +288,25 @@ def _async_prune_withdrawn_entities(hass: HomeAssistant, entry: GatewayConfigEnt
     for existing in er.async_entries_for_config_entry(registry, entry.entry_id):
         if existing.unique_id.endswith(WITHDRAWN_UNIQUE_ID_SUFFIXES):
             registry.async_remove(existing.entity_id)
+
+
+def _async_prune_unoffered_entities(
+    hass: HomeAssistant, entry: GatewayConfigEntry, capabilities: Capabilities
+) -> None:
+    """Remove the entities of a capability the gateway no longer offers this entry.
+
+    The platforms stop describing them; the registry entry would outlive that
+    and stay on the device page, unavailable. A capability that comes back
+    recreates them under the same unique ids (Home Assistant restores a removed
+    entry's entity id and customisations).
+    """
+    registry = er.async_get(hass)
+    for capability, suffixes in CAPABILITY_GATED_UNIQUE_ID_SUFFIXES.items():
+        if getattr(capabilities, capability):
+            continue
+        for existing in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if existing.unique_id.endswith(suffixes):
+                registry.async_remove(existing.entity_id)
 
 
 def _async_review_tls(hass: HomeAssistant, entry: GatewayConfigEntry) -> None:
