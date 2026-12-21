@@ -49,6 +49,11 @@ FLOATING = (
     # oldest supported Home Assistant. pip, not uv: that release pins an aiohttp
     # since yanked, which pip installs when it is pinned exactly and uv refuses.
     re.compile(r'pip install "pytest-homeassistant-custom-component" "homeassistant==\$MIN"'),
+    # Both jobs then reinstall under the installed core's own package_constraints.txt,
+    # so each package Home Assistant pins is the version it ships.
+    re.compile(
+        r'pip install -c "\$RUNNER_TEMP/ha-constraints\.txt" -e "\.\[dev,ha\]" "homeassistant==\$HA"'
+    ),
 )
 
 
