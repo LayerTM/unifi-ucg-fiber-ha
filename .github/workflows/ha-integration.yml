@@ -40,10 +40,8 @@ jobs:
 
       - name: Install library + newest Home Assistant test stack
         if: matrix.ha == 'latest'
-        # The CI tools (mypy) come hash-locked from .github/ci-tools/requirements.txt.
         run: |
           pip install -e ".[dev,ha]"
-          pip install --require-hashes --no-deps -r .github/ci-tools/requirements.txt
 
       - name: Home Assistant is the newest release
         if: matrix.ha == 'latest'
@@ -102,6 +100,30 @@ jobs:
           assert running == wanted, f"resolver landed on {running}, not {wanted}"
           print("running against Home Assistant", running)
           EOF
+
+      - name: Pin every package to the set Home Assistant ships
+        # Both cells. Users run the packages Home Assistant pins in its own
+        # `package_constraints.txt`, not the newest release of each. Left to float,
+        # a transitive dependency moves past what core supports (a newer
+        # `habluetooth` dropped a function the harness imports; the floor's
+        # resolver walked it through ten majors) and turns the cell red on a stack
+        # nobody runs. The file of the INSTALLED core's tag is fetched and used as
+        # a constraint for a reinstall, on top of whatever the install above chose
+        # (the floor keeps its cut-off date). No version is written here, and a
+        # failed fetch fails the step.
+        run: |
+          HA=$(python -c 'from homeassistant.const import __version__; print(__version__)')
+          echo "Installed Home Assistant: $HA"
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
+            --output "$RUNNER_TEMP/ha-constraints.txt" \
+            "https://raw.githubusercontent.com/home-assistant/core/$HA/homeassistant/package_constraints.txt"
+          pip install -c "$RUNNER_TEMP/ha-constraints.txt" -e ".[dev,ha]" "homeassistant==$HA"
+          pip freeze | grep -i -E '^(homeassistant|habluetooth)=='
+
+      - name: Install CI tools
+        if: matrix.ha == 'latest'
+        # Hash-locked, after the pin above so that step cannot move them.
+        run: pip install --require-hashes --no-deps -r .github/ci-tools/requirements.txt
 
       - name: Vendored aiounifigw is in sync with src/
         if: matrix.ha == 'latest'
