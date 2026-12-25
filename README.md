@@ -85,7 +85,7 @@ see [Controls](#controls-opt-in) for what that changes and what it needs.
 ## Entities
 
 Everything is grouped under one hub device (the gateway/console), with a
-sub-device per WAN uplink and per populated SFP+ port.
+sub-device per WAN uplink and per SFP+ port.
 
 - **Console** — CPU %, memory %, load average (1 / 5 / 15 min), per-sensor
   temperatures (CPU / board / PMIC), uptime, internal storage usage, client
@@ -110,10 +110,12 @@ sub-device per WAN uplink and per populated SFP+ port.
   latency, availability %, uptime, negotiated link speed, download / upload
   throughput, and media; where the site dashboard is available, **packet loss**
   and peak latency (disabled by default) over the last complete five-minute
-  interval the gateway measured.
-- **Per SFP+ port** *(only when a module is present)* — module present and a
-  module-problem binary sensor (Rx-LOS / Tx-fault); vendor and part appear on the
-  sub-device info.
+  interval the gateway measured. Where the gateway reports them, the WAN's
+  global IPv6 address and its link-local address (both disabled by default).
+- **Per SFP+ port** — module present and a module-problem binary sensor
+  (Rx-LOS / Tx-fault); vendor and part appear on the sub-device info. Where the
+  module reports them: Rx and Tx optical power, module temperature, and voltage
+  and current (disabled by default).
 - **VPN** — site-to-site enabled and active remote-user count.
 - **Console backup** *(local account only)* — whether the console's automatic
   backup is on and how often it runs (daily / weekly / monthly), as set under
@@ -274,9 +276,9 @@ credential.
 
 ## Known limitations
 
-- **No SFP optical DDM.** UCG-Fiber firmware reports SFP presence, vendor, part,
-  Rx-LOS and Tx-fault, but **not** optical Rx/Tx power or module temperature — so
-  those sensors are not created (a DAC/copper module has no optics at all).
+- **SFP optical readings depend on the module and firmware.** Each sensor is
+  created only when the gateway reports its value; DAC and copper modules have no
+  optics.
 - **Overlap with the official integration.** Console CPU/memory/temperature/
   uptime and firmware-update overlap the official `unifi` integration; those
   entities here are diagnostic and some are disabled by default, so this

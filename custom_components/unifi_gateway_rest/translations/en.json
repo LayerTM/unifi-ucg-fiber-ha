@@ -186,7 +186,14 @@
       "wan_speedtest_download": { "name": "Speedtest download" },
       "wan_speedtest_upload": { "name": "Speedtest upload" },
       "wan_speedtest_ping": { "name": "Speedtest ping" },
-      "wan_speedtest_last_run": { "name": "Speedtest last run" }
+      "wan_speedtest_last_run": { "name": "Speedtest last run" },
+      "wan_ipv6": { "name": "IPv6 address" },
+      "wan_ipv6_link_local": { "name": "IPv6 link-local address" },
+      "sfp_rx_power": { "name": "Rx power" },
+      "sfp_tx_power": { "name": "Tx power" },
+      "sfp_temperature": { "name": "Module temperature" },
+      "sfp_voltage": { "name": "Module voltage" },
+      "sfp_current": { "name": "Module current" }
     },
     "binary_sensor": {
       "internet": { "name": "Internet" },

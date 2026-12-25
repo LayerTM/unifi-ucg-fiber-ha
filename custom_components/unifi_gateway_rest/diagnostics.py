@@ -14,7 +14,7 @@ from . import GatewayConfigEntry
 
 CONFIG_REDACT = {CONF_API_KEY, CONF_PASSWORD, CONF_USERNAME, CONF_HOST}
 # Device-identifying / network PII that must never appear in a shared diagnostic.
-DATA_REDACT = {"mac", "ip", "wan_ip"}
+DATA_REDACT = {"mac", "ip", "wan_ip", "ipv6", "ipv6_link_local"}
 
 
 def _plain(obj: Any) -> Any:
