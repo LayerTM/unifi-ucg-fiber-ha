@@ -70,6 +70,15 @@ def test_a_wan_without_such_addresses(stat_device: dict[str, Any], value: Any) -
     assert (wan.ipv6, wan.ipv6_link_local) == (None, None)
 
 
+@pytest.mark.parametrize(
+    "address", ["fd00::1", "fe80::1", "::1", "ff02::1", "::ffff:192.0.2.1", "text"]
+)
+def test_an_address_outside_global_unicast_is_not_the_global_one(
+    stat_device: dict[str, Any], address: str
+) -> None:
+    assert _device(stat_device, port={}, ipv6=[address]).wans[0].ipv6 is None
+
+
 def test_status_payload_reports_optics_and_no_addresses(stat_device: dict[str, Any]) -> None:
     device = _device(stat_device, port=READINGS, ipv6=[GLOBAL, LINK_LOCAL])
     payload = summary.status_payload(device, None, None)
