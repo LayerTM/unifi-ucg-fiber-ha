@@ -13,6 +13,7 @@ from aiounifigw import ApiKeyAuth, GatewayClient, GwConnectionError, probe
 BASE = "https://gw.local/proxy/network/api/s/default"
 SYSTEM = "https://gw.local/api/system"
 SYSTEM_LOG = "https://gw.local/proxy/network/v2/api/site/default/system-log/all"
+SPEEDTEST = "https://gw.local/proxy/network/v2/api/site/default/speedtest"
 DASHBOARD = (
     "https://gw.local/proxy/network/v2/api/site/default/aggregated-dashboard"
     "?historySeconds=3600&widgets=wan_activity,cybersecure"
@@ -33,9 +34,10 @@ async def test_probe_all_reachable(
     s.add("GET", DASHBOARD, payload={"wan_activity": {}, "cybersecure": {}})
     s.add("POST", SYSTEM_LOG, payload={"data": []})
     s.add("GET", SYSTEM, payload={"mac": "aa:bb:cc:00:11:22", "backupSchedule": {}})
+    s.add("GET", SPEEDTEST, payload={"data": []})
     caps = await probe(_client(s))
     assert caps.device and caps.health and caps.sysinfo and caps.dashboard and caps.system_log
-    assert caps.console_backup
+    assert caps.console_backup and caps.speedtest_history
 
 
 async def test_probe_marks_forbidden_endpoint(
@@ -48,6 +50,7 @@ async def test_probe_marks_forbidden_endpoint(
     s.add("GET", DASHBOARD, status=403)
     s.add("POST", SYSTEM_LOG, status=404)
     s.add("GET", SYSTEM, payload={"mac": "aa:bb:cc:00:11:22"})  # an API key's short payload
+    s.add("GET", SPEEDTEST, status=403)
     caps = await probe(_client(s))
     assert caps.device is True
     assert caps.health is False
@@ -70,6 +73,7 @@ async def _probe_with_dashboard_status(
     s.add("GET", DASHBOARD, status=status)
     s.add("POST", SYSTEM_LOG, status=status)
     s.add("GET", SYSTEM, status=status)
+    s.add("GET", SPEEDTEST, status=status)
     caps = await probe(_client(s))
     assert caps.system_log is caps.dashboard
     assert caps.console_backup is caps.dashboard

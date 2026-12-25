@@ -1,0 +1,49 @@
+{
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "wan_networkgroup": "WAN",
+      "interface_name": "eth0",
+      "time": 1700000000000,
+      "download_mbps": 910,
+      "upload_mbps": 880,
+      "latency_ms": 4
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "wan_networkgroup": "WAN2",
+      "interface_name": "eth3",
+      "time": 1700000065000,
+      "download_mbps": 310,
+      "upload_mbps": 45,
+      "latency_ms": 18
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "wan_networkgroup": "WAN",
+      "interface_name": "eth0",
+      "time": 1700086400000,
+      "download_mbps": 935,
+      "upload_mbps": 902,
+      "latency_ms": 3
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "wan_networkgroup": "WAN2",
+      "interface_name": "eth3",
+      "time": 1700086465000,
+      "download_mbps": 320,
+      "upload_mbps": 48,
+      "latency_ms": 17
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "wan_networkgroup": "WAN2",
+      "interface_name": "eth3",
+      "time": 1700172865000,
+      "download_mbps": 0,
+      "upload_mbps": 0,
+      "latency_ms": 0
+    }
+  ]
+}

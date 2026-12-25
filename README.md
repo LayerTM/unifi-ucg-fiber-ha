@@ -67,7 +67,8 @@ behind the console reverse proxy (`https://<host>/proxy/network/api/...`). The
 integration authenticates locally and polls three read endpoints —
 `/stat/device`, `/stat/health`, `/stat/sysinfo` — plus `/api/system` for device
 identity. Where the Network application serves its v2 site dashboard, two of its
-widgets (WAN activity and threat detection) are read as well, and where it serves
+widgets (WAN activity and threat detection) are read as well, where it serves
+the v2 speedtest history, each WAN's results are read from it, and where it serves
 its v2 system log, the newest entries are searched for gateway events. Everything is served from one shared coordinator fetch. See
 [`docs/API.md`](docs/API.md) for the exact endpoints and fields.
 
@@ -95,7 +96,12 @@ sub-device per WAN uplink and per populated SFP+ port.
   connectivity binary sensor.
 - **Speedtest** — last download / upload / ping, last-run time and the WAN the
   test ran on (UniFi Network 10.6+, which can test any WAN, not only the active
-  one), and (with controls enabled) a **Run speedtest** button.
+  one), and (with controls enabled) a **Run speedtest** button. Each WAN that
+  has a run in the gateway's speedtest history also gets its own download,
+  upload, ping and last-run sensors, so a test of one uplink does not replace the
+  result of another. A run recorded as zeros is skipped and the previous result
+  stays; its last-run time shows how old it is. A WAN that was never tested has
+  no speedtest sensors.
 - **Threat detection (IPS)** — number of IDS/IPS rules loaded and when the rule
   set was last updated; where the site dashboard is available, threats detected
   in the last hour and an **IPS rules missing** problem sensor (threat detection
@@ -240,7 +246,7 @@ network management.
 
 Any UniFi OS console running the UniFi Network application and reachable on your
 LAN. Verified against a **UCG-Fiber** (`UDMA6A8`) on **UniFi OS 6.1.12 (release
-candidate) / Network 11.1.65 (release candidate)**; the UDM / UXG / UCG family is expected to work — telemetry a given
+candidate) / Network 11.1.65**; the UDM / UXG / UCG family is expected to work — telemetry a given
 model does not report is simply omitted (entities are capability-gated). Devices
 are identified by their MAC, so one Home Assistant can monitor several gateways.
 

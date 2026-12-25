@@ -26,6 +26,8 @@ from .aiounifigw import (
     GwCertificateMismatch,
     GwConnectionError,
     Health,
+    SpeedtestHistory,
+    SpeedtestRun,
     SysInfo,
     SystemLogCursor,
     SystemLogEntry,
@@ -41,6 +43,10 @@ BACKUP_REFRESH_S = 600
 # The schedule shown is at most this old: past it, after failed reads, the
 # schedule is reported as unknown (its entities unavailable) until a read succeeds.
 BACKUP_STALE_S = 3 * BACKUP_REFRESH_S
+# The speedtest history (about 30 KB) is read when the gateway reports a new run,
+# and otherwise every ten minutes; after failed reads it is unknown past half an hour.
+SPEEDTEST_REFRESH_S = 600
+SPEEDTEST_STALE_S = 3 * SPEEDTEST_REFRESH_S
 
 
 @dataclass(slots=True)
@@ -52,6 +58,8 @@ class GwData:
     sysinfo: SysInfo | None
     dashboard: Dashboard | None = None
     console_backup: ConsoleBackup | None = None
+    speedtests: dict[str, SpeedtestRun] = field(default_factory=dict)
+    """The newest speedtest run of each WAN that has one, by WAN id."""
     new_log_entries: tuple[SystemLogEntry, ...] = ()
     """System-log entries first seen in this update, oldest first."""
     boot_time: datetime | None = None
@@ -99,6 +107,10 @@ class GatewayDataUpdateCoordinator(DataUpdateCoordinator[GwData]):
         self._log_cursor = SystemLogCursor()
         self._backup: ConsoleBackup | None = None
         self._backup_read_at: float | None = None
+        self._speedtests: SpeedtestHistory | None = None
+        self._speedtests_read_at: float | None = None
+        self._speedtest_marker: tuple[datetime | None, str] = (None, "")
+        """Last-run time and interface the gateway reported at the last read."""
         self.hub_device_id: str | None = None
         """Device-registry id of the hub, set by `async_setup_entry` before the
         platforms load. Sub-devices point at it (see `entity.hub_link`)."""
@@ -142,6 +154,22 @@ class GatewayDataUpdateCoordinator(DataUpdateCoordinator[GwData]):
                 else _none(),
                 self._optional(self.client.get_identity) if backup_due else _none(),
             )
+            # After health and device, which say whether there is a new run.
+            marker = (
+                health.speedtest.last_run if health else self._speedtest_marker[0],
+                device.speedtest_ifname,
+            )
+            if caps.speedtest_history and (
+                self._speedtests_read_at is None
+                or marker != self._speedtest_marker
+                or time.monotonic() - self._speedtests_read_at >= SPEEDTEST_REFRESH_S
+            ):
+                history = await self._optional(self.client.get_speedtest_history)
+                # A failed read keeps the last results; the next poll tries again.
+                if history is not None:
+                    self._speedtests = history
+                    self._speedtests_read_at = time.monotonic()
+                    self._speedtest_marker = marker
         except GwAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except GwCertificateMismatch as err:
@@ -171,6 +199,13 @@ class GatewayDataUpdateCoordinator(DataUpdateCoordinator[GwData]):
             self._backup_read_at is not None
             and time.monotonic() - self._backup_read_at <= BACKUP_STALE_S
         )
+        speedtests: dict[str, SpeedtestRun] = {}
+        if (
+            self._speedtests is not None
+            and self._speedtests_read_at is not None
+            and time.monotonic() - self._speedtests_read_at <= SPEEDTEST_STALE_S
+        ):
+            speedtests = self._speedtests.latest_by_wan(device.wans)
         previous: GwData | None = self.data
         return GwData(
             device=device,
@@ -178,6 +213,7 @@ class GatewayDataUpdateCoordinator(DataUpdateCoordinator[GwData]):
             sysinfo=sysinfo,
             dashboard=dashboard,
             console_backup=self._backup if backup_fresh else None,
+            speedtests=speedtests,
             new_log_entries=new_entries,
             boot_time=_steady(previous.boot_time if previous else None, boot_time),
             wan_boot_times={

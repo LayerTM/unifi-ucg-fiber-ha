@@ -7,6 +7,8 @@ documented in ``docs/API.md``.
 
 from __future__ import annotations
 
+import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -38,6 +40,14 @@ def _fo(value: Any) -> float | None:
         except ValueError:
             return None
     return None
+
+
+def _positive(value: Any) -> float | None:
+    """A finite number above zero, else None."""
+    number = _fo(value)
+    if number is None or not math.isfinite(number) or number <= 0:
+        return None
+    return number
 
 
 def _i(value: Any) -> int | None:
@@ -484,6 +494,89 @@ class Speedtest:
             latency_ms=_i(d.get("latency")),
             last_run=last_run,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class SpeedtestRun:
+    """One finished run from the speedtest history."""
+
+    wan_group: str  # "WAN", "WAN2", ...
+    interface_name: str
+    time: datetime
+    download_mbps: float
+    upload_mbps: float
+    ping_ms: int
+
+    @classmethod
+    def from_api(cls, d: dict[str, Any]) -> SpeedtestRun | None:
+        """Parse a row; None when a value is missing, zero or not a number.
+
+        The gateway records a run that measured nothing as zeros. Those are not
+        a result of 0 Mbit/s, so the row is not a run.
+        """
+        millis = _positive(d.get("time"))
+        download = _positive(d.get("download_mbps"))
+        upload = _positive(d.get("upload_mbps"))
+        latency = _positive(d.get("latency_ms"))
+        when = _epoch_ms(int(millis)) if millis is not None else None
+        if when is None or download is None or upload is None or latency is None:
+            return None
+        return cls(
+            wan_group=_s(d.get("wan_networkgroup")),
+            interface_name=_s(d.get("interface_name")),
+            time=when,
+            download_mbps=download,
+            upload_mbps=upload,
+            ping_ms=round(latency),
+        )
+
+
+def _history_rows(data: Any) -> list[dict[str, Any]] | None:
+    """The rows of a speedtest history answer; None when it is not one.
+
+    Network versions answer with ``{"data": [...]}``, with a list of such
+    objects, or with the rows themselves.
+    """
+    if isinstance(data, dict):
+        data = [data]
+    if not isinstance(data, list) or not all(isinstance(item, dict) for item in data):
+        return None
+    if data and all(isinstance(item.get("data"), list) for item in data):
+        return [row for item in data for row in item["data"] if isinstance(row, dict)]
+    if all("wan_networkgroup" in item or "interface_name" in item for item in data):
+        return data
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class SpeedtestHistory:
+    """Every run of every WAN, from the v2 ``speedtest`` endpoint."""
+
+    runs: tuple[SpeedtestRun, ...]
+
+    def latest_by_wan(self, wans: Iterable[Wan]) -> dict[str, SpeedtestRun]:
+        """The newest run of each uplink, by WAN id.
+
+        A run belongs to the WAN its network group names, else to the WAN on its
+        interface; a run of neither is left out.
+        """
+        uplinks = tuple(wans)
+        by_id = {w.id for w in uplinks}
+        by_ifname = {w.ifname: w.id for w in uplinks if w.ifname}
+        latest: dict[str, SpeedtestRun] = {}
+        for run in sorted(self.runs, key=lambda r: r.time):
+            wan_id = run.wan_group if run.wan_group in by_id else by_ifname.get(run.interface_name)
+            if wan_id is not None:
+                latest[wan_id] = run
+        return latest
+
+    @classmethod
+    def from_api(cls, data: Any) -> SpeedtestHistory | None:
+        rows = _history_rows(data)
+        if rows is None:
+            return None
+        runs = (SpeedtestRun.from_api(row) for row in rows)
+        return cls(runs=tuple(run for run in runs if run is not None))
 
 
 @dataclass(frozen=True, slots=True)

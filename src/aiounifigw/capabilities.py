@@ -24,6 +24,7 @@ class Capabilities:
     dashboard: bool = False  # v2 site dashboard (UniFi Network with the v2 API)
     system_log: bool = False  # v2 system log
     console_backup: bool = False  # console backup schedule in /api/system (session only)
+    speedtest_history: bool = False  # v2 per-WAN speedtest runs
 
 
 async def _reachable(call: Callable[[], Awaitable[object]]) -> bool:
@@ -69,6 +70,7 @@ async def probe(client: GatewayClient) -> Capabilities:
         sysinfo=await _reachable(client.get_sysinfo),
         dashboard=await _supported(client.get_dashboard),
         system_log=await _supported(_system_log_probe(client)),
+        speedtest_history=await _supported(client.get_speedtest_history),
         console_backup=await _supported(
             client.get_identity,
             lambda identity: isinstance(identity, SystemIdentity) and identity.backup is not None,

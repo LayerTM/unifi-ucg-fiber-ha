@@ -98,6 +98,24 @@ Returns `{ "data": [ <subsystem>, … ] }`, one row per `subsystem`.
 `data[0]` fields: `version` (Network application version), `name`,
 `console_display_version`, `previous_version`, `timezone`, `update_available`.
 
+## `GET /proxy/network/v2/api/site/{site}/speedtest` — speedtest history
+
+Every recorded run of every WAN (about 90 days), as `{ "data": [ <run>, … ] }`;
+a list of such objects and a plain list of runs are accepted too. The endpoint is
+optional: without it no per-WAN speedtest sensors are created. It is read at
+setup, when `stat/health` or `speedtest-status.interface_name` shows a new run,
+and otherwise every ten minutes; after failed reads the sensors turn unknown once
+the last good read is half an hour old.
+
+| Field | Used for |
+|---|---|
+| `wan_networkgroup` | the WAN the run belongs to (`WAN`, `WAN2`, …) |
+| `interface_name` | matched to `wanN.ifname` when the group names no known WAN |
+| `time` (epoch ms) | last-run time; the newest run of each WAN is shown |
+| `download_mbps`, `upload_mbps`, `latency_ms` | download, upload, ping |
+
+A run with a zero or non-numeric value in any of these is skipped.
+
 ## `GET /proxy/network/v2/api/site/{site}/aggregated-dashboard` — site dashboard
 
 Read as `?historySeconds=3600&widgets=wan_activity,cybersecure`: only the two
