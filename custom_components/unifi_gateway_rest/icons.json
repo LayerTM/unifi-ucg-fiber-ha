@@ -36,6 +36,8 @@
       "wan_speedtest_upload": { "default": "mdi:upload-network" },
       "wan_speedtest_ping": { "default": "mdi:timer-sand" },
       "wan_speedtest_last_run": { "default": "mdi:speedometer" },
+      "wan_ipv6": { "default": "mdi:ip-network" },
+      "wan_ipv6_link_local": { "default": "mdi:ip-network-outline" },
       "wan_packet_loss": { "default": "mdi:lan-disconnect" },
       "wan_availability": { "default": "mdi:check-network" },
       "wan_link_speed": { "default": "mdi:speedometer" },

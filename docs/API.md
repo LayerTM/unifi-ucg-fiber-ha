@@ -76,7 +76,9 @@ Fields consumed from the gateway object:
 | `uptime_stats.WAN`/`WAN2` = `{availability, latency_average, uptime}` | per-WAN availability / latency / uptime |
 | `ids_ips_signature` = `{rule_count, update_time (epoch ms), signature_type, is_activating}` | IDS/IPS rules loaded / rule-set update time |
 | `speedtest-status.interface_name` | interface of the last speedtest, matched to `wanN.ifname` (Network 10.6+) |
-| `port_table[]` `sfp_found`, `sfp_vendor`, `sfp_part`, `sfp_rx_los`, `sfp_tx_fault` | SFP presence / health (optical DDM is **not** reported) |
+| `port_table[]` `sfp_found`, `sfp_vendor`, `sfp_part`, `sfp_rx_los`, `sfp_tx_fault` | SFP presence / health |
+| `port_table[]` `sfp_rxpower`, `sfp_txpower`, `sfp_temperature`, `sfp_voltage`, `sfp_current` | optics in dBm, °C, V, mA (number or numeric string; absent without optics) |
+| `wan1`..`wan6` `ipv6[]` (address strings) | first global unicast (`2000::/3`) and first link-local address |
 
 `wanN` maps to the `uptime_stats` key `WAN` (n=1) or `WAN{n}`. The active uplink
 is the `wanN` with `is_uplink == true`; failover is "active uplink is not WAN1".

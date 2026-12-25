@@ -12,6 +12,13 @@ All notable changes to this project are documented here. The format is based on
   result of the other. A WAN without a recorded run has no sensors. The
   gateway-wide speedtest sensors are unchanged. `status` in the command line and
   the MCP tool reports each WAN's last run too.
+- SFP Rx and Tx optical power and module temperature, plus module voltage and
+  current (disabled by default), created where the module and firmware report
+  them.
+- Global and link-local IPv6 address sensors for each WAN uplink (disabled by
+  default), created where the gateway reports them. Diagnostics redact both.
+  `status` in the command line and the MCP tool reports the optical readings;
+  like the other addresses, IPv6 is left out of it.
 
 ## [0.3.3]
 

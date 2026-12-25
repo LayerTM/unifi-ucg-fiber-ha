@@ -174,7 +174,17 @@ def status_payload(
             for w in device.wans
         ],
         "sfp_ports": [
-            {"port": p.port_idx, "vendor": p.vendor, "part": p.part, "problem": p.has_problem}
+            {
+                "port": p.port_idx,
+                "vendor": p.vendor,
+                "part": p.part,
+                "problem": p.has_problem,
+                "rx_power_dbm": p.rx_power,
+                "tx_power_dbm": p.tx_power,
+                "temperature_c": p.temperature,
+                "voltage_v": p.voltage,
+                "current_ma": p.current,
+            }
             for p in device.sfp_ports
         ],
     }

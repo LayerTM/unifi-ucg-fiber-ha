@@ -14,8 +14,11 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import (
     PERCENTAGE,
+    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
     UnitOfDataRate,
+    UnitOfElectricCurrent,
+    UnitOfElectricPotential,
     UnitOfInformation,
     UnitOfTemperature,
     UnitOfTime,
@@ -26,9 +29,9 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
 from . import GatewayConfigEntry
-from .aiounifigw import SpeedtestRun, Wan, WanQuality
+from .aiounifigw import SfpPort, SpeedtestRun, Wan, WanQuality
 from .coordinator import GatewayDataUpdateCoordinator, GwData
-from .entity import GatewayEntity, GatewayWanEntity, add_new_entities
+from .entity import GatewayEntity, GatewaySfpEntity, GatewayWanEntity, add_new_entities
 
 PARALLEL_UPDATES = 0  # read-only; all data comes from the shared coordinator
 
@@ -60,6 +63,13 @@ class GatewayWanSpeedtestSensorDescription(SensorEntityDescription):
     """Per-WAN sensor bound to the WAN's newest speedtest run."""
 
     value_fn: Callable[[SpeedtestRun], StateType | datetime]
+
+
+@dataclass(frozen=True, kw_only=True)
+class GatewaySfpSensorDescription(SensorEntityDescription):
+    """Per-SFP-port optical reading."""
+
+    value_fn: Callable[[SfpPort], float | None]
 
 
 SENSORS: tuple[GatewaySensorDescription, ...] = (
@@ -397,6 +407,81 @@ WAN_QUALITY_SENSORS: tuple[GatewayWanQualitySensorDescription, ...] = (
 )
 
 
+# Created per WAN once the gateway reports such an address.
+WAN_IPV6_SENSORS: tuple[GatewayWanSensorDescription, ...] = (
+    GatewayWanSensorDescription(
+        key="ipv6",
+        translation_key="wan_ipv6",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda w, _: w.ipv6,
+    ),
+    GatewayWanSensorDescription(
+        key="ipv6_link_local",
+        translation_key="wan_ipv6_link_local",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda w, _: w.ipv6_link_local,
+    ),
+)
+
+# Created per SFP port once its module reports the reading.
+SFP_SENSORS: tuple[GatewaySfpSensorDescription, ...] = (
+    GatewaySfpSensorDescription(
+        key="rx_power",
+        translation_key="sfp_rx_power",
+        device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+        native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=2,
+        value_fn=lambda p: p.rx_power,
+    ),
+    GatewaySfpSensorDescription(
+        key="tx_power",
+        translation_key="sfp_tx_power",
+        device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+        native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=2,
+        value_fn=lambda p: p.tx_power,
+    ),
+    GatewaySfpSensorDescription(
+        key="temperature",
+        translation_key="sfp_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=1,
+        value_fn=lambda p: p.temperature,
+    ),
+    GatewaySfpSensorDescription(
+        key="voltage",
+        translation_key="sfp_voltage",
+        device_class=SensorDeviceClass.VOLTAGE,
+        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        suggested_display_precision=2,
+        value_fn=lambda p: p.voltage,
+    ),
+    GatewaySfpSensorDescription(
+        key="current",
+        translation_key="sfp_current",
+        device_class=SensorDeviceClass.CURRENT,
+        native_unit_of_measurement=UnitOfElectricCurrent.MILLIAMPERE,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        suggested_display_precision=1,
+        value_fn=lambda p: p.current,
+    ),
+)
+
+
 # One set per WAN that has a run in the speedtest history.
 WAN_SPEEDTEST_SENSORS: tuple[GatewayWanSpeedtestSensorDescription, ...] = (
     GatewayWanSpeedtestSensorDescription(
@@ -457,7 +542,39 @@ async def async_setup_entry(
             ]
         return entities
 
+    ipv6_by_key = {d.key: d for d in WAN_IPV6_SENSORS}
+    sfp_by_key = {d.key: d for d in SFP_SENSORS}
+
+    def _ipv6_reported() -> list[str]:
+        """``<WAN id>:<key>`` of every address the gateway reports now."""
+        data = coordinator.data
+        return [
+            f"{w.id}:{d.key}"
+            for w in data.device.wans
+            for d in WAN_IPV6_SENSORS
+            if d.value_fn(w, data) is not None
+        ]
+
+    def _ipv6_sensor(key: str) -> list[Entity]:
+        wan_id, _, name = key.partition(":")
+        return [GatewayWanOptionalSensor(coordinator, wan_id, ipv6_by_key[name])]
+
+    def _optics_reported() -> list[str]:
+        """``<port index>:<key>`` of every reading a module reports now."""
+        return [
+            f"{p.port_idx}:{d.key}"
+            for p in coordinator.data.device.sfp_ports
+            for d in SFP_SENSORS
+            if d.value_fn(p) is not None
+        ]
+
+    def _optics_sensor(key: str) -> list[Entity]:
+        port_idx, _, name = key.partition(":")
+        return [GatewaySfpSensor(coordinator, int(port_idx), sfp_by_key[name])]
+
     syncers = [
+        add_new_entities(async_add_entities, set(), _ipv6_reported, _ipv6_sensor),
+        add_new_entities(async_add_entities, set(), _optics_reported, _optics_sensor),
         add_new_entities(
             async_add_entities,
             set(),
@@ -523,6 +640,38 @@ class GatewayWanSensor(GatewayWanEntity, SensorEntity):
         if wan is None:
             return None
         return self.entity_description.value_fn(wan, self.coordinator.data)
+
+
+class GatewayWanOptionalSensor(GatewayWanSensor):
+    """A WAN value that not every gateway reports; unavailable while it is absent."""
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+
+class GatewaySfpSensor(GatewaySfpEntity, SensorEntity):
+    """An optical reading of the module in one SFP port."""
+
+    entity_description: GatewaySfpSensorDescription
+
+    def __init__(
+        self,
+        coordinator: GatewayDataUpdateCoordinator,
+        port_idx: int,
+        description: GatewaySfpSensorDescription,
+    ) -> None:
+        super().__init__(coordinator, port_idx, description.key)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> float | None:
+        port = self.port
+        return self.entity_description.value_fn(port) if port is not None else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
 
 
 class GatewayWanSpeedtestSensor(GatewayWanEntity, SensorEntity):

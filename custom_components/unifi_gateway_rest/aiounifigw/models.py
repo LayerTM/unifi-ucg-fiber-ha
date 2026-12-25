@@ -7,6 +7,7 @@ documented in ``docs/API.md``.
 
 from __future__ import annotations
 
+import ipaddress
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -42,12 +43,39 @@ def _fo(value: Any) -> float | None:
     return None
 
 
+def _finite(value: Any) -> float | None:
+    """A finite number (or numeric string), else None."""
+    number = _fo(value)
+    return number if number is not None and math.isfinite(number) else None
+
+
 def _positive(value: Any) -> float | None:
     """A finite number above zero, else None."""
-    number = _fo(value)
-    if number is None or not math.isfinite(number) or number <= 0:
-        return None
-    return number
+    number = _finite(value)
+    return number if number is not None and number > 0 else None
+
+
+# Global unicast (RFC 4291). Unique-local, link-local and multicast addresses lie
+# outside it.
+_GLOBAL_UNICAST = ipaddress.IPv6Network("2000::/3")
+
+
+def _wan_ipv6(value: Any) -> tuple[str | None, str | None]:
+    """The first global and the first link-local address of ``wanN.ipv6``."""
+    first_global: str | None = None
+    first_link_local: str | None = None
+    for item in value if isinstance(value, list) else []:
+        if not isinstance(item, str):
+            continue
+        try:
+            address = ipaddress.IPv6Address(item)
+        except ValueError:
+            continue
+        if address.is_link_local:
+            first_link_local = first_link_local or str(address)
+        elif address in _GLOBAL_UNICAST:
+            first_global = first_global or str(address)
+    return first_global, first_link_local
 
 
 def _i(value: Any) -> int | None:
@@ -251,6 +279,8 @@ class Wan:
     tx_rate_bps: int  # bytes / second
     rx_bytes: int
     tx_bytes: int
+    ipv6: str | None = None  # first global address; PII — redacted in diagnostics
+    ipv6_link_local: str | None = None  # PII — can carry the MAC
 
     @property
     def uptime_since(self) -> datetime | None:
@@ -258,7 +288,10 @@ class Wan:
 
     @classmethod
     def from_api(cls, wan_id: str, d: dict[str, Any], uptime: dict[str, Any]) -> Wan:
+        ipv6, ipv6_link_local = _wan_ipv6(d.get("ipv6"))
         return cls(
+            ipv6=ipv6,
+            ipv6_link_local=ipv6_link_local,
             id=wan_id,
             ifname=_s(d.get("ifname") or d.get("name")),
             up=_b(d.get("up")),
@@ -284,9 +317,7 @@ class SfpPort:
 
     Every SFP port on the device is surfaced; ``present`` reflects whether a
     module is inserted (an empty cage is present=False, with empty vendor/part).
-    UCG-Fiber firmware exposes presence + vendor/part + rx-LOS / tx-fault, but
-    NOT optical DDM (rx/tx power, module temperature), so no optical sensors are
-    modelled.
+    Optical readings are present only for modules and firmware that report them.
     """
 
     port_idx: int
@@ -296,6 +327,11 @@ class SfpPort:
     part: str
     rx_los: bool  # Receiver Loss Of Signal (a problem when True)
     tx_fault: bool  # Transmitter fault (a problem when True)
+    rx_power: float | None = None  # dBm
+    tx_power: float | None = None  # dBm
+    temperature: float | None = None  # °C
+    voltage: float | None = None  # V
+    current: float | None = None  # mA
 
     @property
     def has_problem(self) -> bool:
@@ -311,6 +347,11 @@ class SfpPort:
             part=_s(d.get("sfp_part")),
             rx_los=_b(d.get("sfp_rx_los")),
             tx_fault=_b(d.get("sfp_tx_fault")),
+            rx_power=_finite(d.get("sfp_rxpower")),
+            tx_power=_finite(d.get("sfp_txpower")),
+            temperature=_finite(d.get("sfp_temperature")),
+            voltage=_finite(d.get("sfp_voltage")),
+            current=_finite(d.get("sfp_current")),
         )
 
 
