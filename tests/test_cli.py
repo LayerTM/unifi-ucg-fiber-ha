@@ -14,7 +14,7 @@ from _fake import TlsServer
 from aiounifigw import summary
 from aiounifigw.auth import ApiKeyAuth, SessionAuth
 from aiounifigw.cli import app
-from aiounifigw.models import Device, Health, SysInfo
+from aiounifigw.models import Device, Health, SpeedtestHistory, SysInfo
 
 runner = CliRunner()
 
@@ -25,12 +25,12 @@ def _models(stat_device, stat_health, stat_sysinfo):  # type: ignore[no-untyped-
         Device.from_api(gw),
         Health.from_api(stat_health["data"]),
         SysInfo.from_api(stat_sysinfo["data"]),
+        None,
     )
 
 
 def test_status_payload_shape(stat_device, stat_health, stat_sysinfo) -> None:  # type: ignore[no-untyped-def]
-    device, health, sysinfo = _models(stat_device, stat_health, stat_sysinfo)
-    payload = summary.status_payload(device, health, sysinfo)
+    payload = summary.status_payload(*_models(stat_device, stat_health, stat_sysinfo))
     assert payload["console"]["model"] == "UDMA6A8"
     assert payload["internet"]["isp"] == "Example ISP"
     assert payload["active_wan"] == "WAN"
@@ -38,6 +38,48 @@ def test_status_payload_shape(stat_device, stat_health, stat_sysinfo) -> None:  
     assert [w["id"] for w in payload["wans"]] == ["WAN", "WAN2"]
     assert {p["port"] for p in payload["sfp_ports"]} == {6, 7}
     assert any(p["part"] == "DAC-SFP10-1M" for p in payload["sfp_ports"])
+
+
+def test_status_payload_names_each_wans_speedtest(
+    stat_device,
+    stat_health,
+    stat_sysinfo,  # type: ignore[no-untyped-def]
+) -> None:
+    device, health, sysinfo, _ = _models(stat_device, stat_health, stat_sysinfo)
+    history = SpeedtestHistory.from_api(
+        [
+            {
+                "wan_networkgroup": "WAN2",
+                "interface_name": "eth9",
+                "time": 1_700_000_000_000,
+                "download_mbps": 320,
+                "upload_mbps": 48,
+                "latency_ms": 17,
+            }
+        ]
+    )
+    wans = summary.status_payload(device, health, sysinfo, history)["wans"]
+    assert wans[0]["speedtest"] is None
+    assert wans[1]["speedtest"] == {
+        "download_mbps": 320.0,
+        "upload_mbps": 48.0,
+        "ping_ms": 17,
+        "time": "2023-11-14T22:13:20+00:00",
+    }
+
+
+async def test_read_all_goes_on_without_the_history(
+    stat_device,
+    stat_health,
+    stat_sysinfo,  # type: ignore[no-untyped-def]
+) -> None:
+    device, health, sysinfo, _ = _models(stat_device, stat_health, stat_sysinfo)
+    client = AsyncMock()
+    client.get_device.return_value = device
+    client.get_health.return_value = health
+    client.get_sysinfo.return_value = sysinfo
+    client.get_speedtest_history.side_effect = RuntimeError("absent")
+    assert await summary.read_all(client) == (device, health, sysinfo, None)
 
 
 def test_env_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -65,7 +107,7 @@ def test_env_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert summary.env_port() == 8443
 
 
-def _patch_read(models: tuple[Any, Any, Any]) -> Any:
+def _patch_read(models: tuple[Any, ...]) -> Any:
     return patch.multiple(
         "aiounifigw.cli",
         make_client=lambda _session: object(),

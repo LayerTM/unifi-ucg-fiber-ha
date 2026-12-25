@@ -23,8 +23,8 @@ server = MCPServer("unifi-gateway")
 async def gateway_status() -> dict[str, Any]:
     """Return a UniFi gateway / WAN / ISP / internet status summary (read-only)."""
     async with aiohttp.ClientSession() as session:
-        device, health, sysinfo = await read_all(make_client(session))
-        return status_payload(device, health, sysinfo)
+        device, health, sysinfo, history = await read_all(make_client(session))
+        return status_payload(device, health, sysinfo, history)
 
 
 def main() -> None:

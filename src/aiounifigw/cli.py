@@ -60,8 +60,8 @@ def status(as_json: bool = typer.Option(False, "--json", help="Machine-readable 
 
     async def _go() -> dict[str, Any]:
         async with aiohttp.ClientSession() as session:
-            device, health, sysinfo = await read_all(make_client(session))
-            return status_payload(device, health, sysinfo)
+            device, health, sysinfo, history = await read_all(make_client(session))
+            return status_payload(device, health, sysinfo, history)
 
     payload = _run(_go())
     if as_json:
@@ -90,7 +90,7 @@ def status(as_json: bool = typer.Option(False, "--json", help="Machine-readable 
     console.print(table)
 
     wt = Table(title="WAN uplinks")
-    for col in ("WAN", "Up", "Media", "Speed", "Latency", "Avail"):
+    for col in ("WAN", "Up", "Media", "Speed", "Latency", "Avail", "Speedtest"):
         wt.add_column(col)
     for w in payload["wans"]:
         wt.add_row(
@@ -100,6 +100,7 @@ def status(as_json: bool = typer.Option(False, "--json", help="Machine-readable 
             f"{w['speed_mbps']}M",
             f"{w['latency_ms']}ms" if w["latency_ms"] is not None else "-",
             f"{w['availability']}%" if w["availability"] is not None else "-",
+            f"{run['download_mbps']} / {run['upload_mbps']}" if (run := w["speedtest"]) else "-",
         )
     console.print(wt)
 

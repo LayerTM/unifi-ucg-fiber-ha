@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Speedtest download, upload, ping and last-run sensors for each WAN uplink, read
+  from the gateway's speedtest history, so testing one WAN no longer hides the
+  result of the other. A WAN without a recorded run has no sensors. The
+  gateway-wide speedtest sensors are unchanged. `status` in the command line and
+  the MCP tool reports each WAN's last run too.
+
 ## [0.3.3]
 
 ### Fixed

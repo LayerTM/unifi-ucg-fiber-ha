@@ -182,7 +182,11 @@
       "wan_uptime": { "name": "Uptime" },
       "wan_media": { "name": "Media" },
       "wan_total_rx": { "name": "Total downloaded" },
-      "wan_total_tx": { "name": "Total uploaded" }
+      "wan_total_tx": { "name": "Total uploaded" },
+      "wan_speedtest_download": { "name": "Speedtest download" },
+      "wan_speedtest_upload": { "name": "Speedtest upload" },
+      "wan_speedtest_ping": { "name": "Speedtest ping" },
+      "wan_speedtest_last_run": { "name": "Speedtest last run" }
     },
     "binary_sensor": {
       "internet": { "name": "Internet" },

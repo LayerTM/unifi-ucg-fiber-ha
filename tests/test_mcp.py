@@ -14,6 +14,7 @@ async def test_gateway_status_tool(stat_device, stat_health, stat_sysinfo) -> No
         Device.from_api(gw),
         Health.from_api(stat_health["data"]),
         SysInfo.from_api(stat_sysinfo["data"]),
+        None,
     )
     with patch.multiple(
         "aiounifigw.mcp",

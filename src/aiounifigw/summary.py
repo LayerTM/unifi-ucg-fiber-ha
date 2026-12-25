@@ -15,7 +15,7 @@ from .actions import GatewayActionClient
 from .auth import AbstractAuth, ApiKeyAuth, SessionAuth
 from .client import GatewayClient
 from .const import DEFAULT_PORT, DEFAULT_SITE
-from .models import Device, Health, SysInfo
+from .models import Device, Health, SpeedtestHistory, SpeedtestRun, SysInfo
 from .tls import TlsMode, ssl_param
 
 
@@ -88,8 +88,10 @@ def make_action_client(session: aiohttp.ClientSession) -> GatewayActionClient:
     )
 
 
-async def read_all(client: GatewayClient) -> tuple[Device, Health | None, SysInfo | None]:
-    """Read device + (best-effort) health + sysinfo."""
+async def read_all(
+    client: GatewayClient,
+) -> tuple[Device, Health | None, SysInfo | None, SpeedtestHistory | None]:
+    """Read device + (best-effort) health + sysinfo + speedtest history."""
     device = await client.get_device()
     health: Health | None
     sysinfo: SysInfo | None
@@ -101,14 +103,34 @@ async def read_all(client: GatewayClient) -> tuple[Device, Health | None, SysInf
         sysinfo = await client.get_sysinfo()
     except Exception:
         sysinfo = None
-    return device, health, sysinfo
+    history: SpeedtestHistory | None
+    try:
+        history = await client.get_speedtest_history()
+    except Exception:
+        history = None
+    return device, health, sysinfo, history
+
+
+def _run_payload(run: SpeedtestRun | None) -> dict[str, Any] | None:
+    if run is None:
+        return None
+    return {
+        "download_mbps": run.download_mbps,
+        "upload_mbps": run.upload_mbps,
+        "ping_ms": run.ping_ms,
+        "time": run.time.isoformat(),
+    }
 
 
 def status_payload(
-    device: Device, health: Health | None, sysinfo: SysInfo | None
+    device: Device,
+    health: Health | None,
+    sysinfo: SysInfo | None,
+    history: SpeedtestHistory | None = None,
 ) -> dict[str, Any]:
     """Assemble a machine-readable gateway/WAN/internet status dict."""
     active = device.active_wan
+    speedtests = history.latest_by_wan(device.wans) if history else {}
     return {
         "console": {
             "model": device.model,
@@ -147,6 +169,7 @@ def status_payload(
                 "speed_mbps": w.speed,
                 "latency_ms": w.latency_ms,
                 "availability": w.availability,
+                "speedtest": _run_payload(speedtests.get(w.id)),
             }
             for w in device.wans
         ],
