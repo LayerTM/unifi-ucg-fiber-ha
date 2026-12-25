@@ -107,16 +107,15 @@ jobs:
         # a transitive dependency moves past what core supports (a newer
         # `habluetooth` dropped a function the harness imports; the floor's
         # resolver walked it through ten majors) and turns the cell red on a stack
-        # nobody runs. The file of the INSTALLED core's tag is fetched and used as
-        # a constraint for a reinstall, on top of whatever the install above chose
-        # (the floor keeps its cut-off date). No version is written here, and a
-        # failed fetch fails the step.
+        # nobody runs. The INSTALLED core ships that file, so its own copy is the
+        # constraint for a reinstall, on top of whatever the install above chose
+        # (the floor keeps its cut-off date). No version or path is written here,
+        # and a package without the file fails the step.
         run: |
           HA=$(python -c 'from homeassistant.const import __version__; print(__version__)')
           echo "Installed Home Assistant: $HA"
-          curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
-            --output "$RUNNER_TEMP/ha-constraints.txt" \
-            "https://raw.githubusercontent.com/home-assistant/core/$HA/homeassistant/package_constraints.txt"
+          SHIPPED=$(python -c 'import pathlib, homeassistant; print(pathlib.Path(homeassistant.__file__).with_name("package_constraints.txt"))')
+          cp "$SHIPPED" "$RUNNER_TEMP/ha-constraints.txt"
           pip install -c "$RUNNER_TEMP/ha-constraints.txt" -e ".[dev,ha]" "homeassistant==$HA"
           pip freeze | grep -i -E '^(homeassistant|habluetooth)=='
 
