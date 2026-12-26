@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **A console that cannot be reached is reported in readable text.** With a
+  pinned certificate the reason shown for a failed set-up or update contained
+  the description of an internal Python object. It now names the host, the port
+  and the cause.
+
 ## [0.4.0]
 
 ### Added
