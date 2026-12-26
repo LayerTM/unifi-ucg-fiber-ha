@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import copy
+import re
+import time
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -129,6 +132,102 @@ def test_cli_status_table(stat_device, stat_health, stat_sysinfo) -> None:  # ty
     assert result.exit_code == 0
     assert "WAN uplinks" in result.stdout
     assert "Active WAN" in result.stdout
+
+
+def _table_output(models: tuple[Any, ...]) -> str:
+    with _patch_read(models):
+        result = runner.invoke(app, ["status"])
+    assert result.exit_code == 0, result.output
+    assert "\u2026" not in result.stdout  # nothing cut off
+    assert max(len(line) for line in result.stdout.splitlines()) <= 80
+    return result.stdout
+
+
+def _rows(output: str, title: str) -> list[list[str]]:
+    """The body rows of the table under *title*, as stripped cells."""
+    rows: list[list[str]] = []
+    inside = False
+    for line in output.splitlines():
+        if line.strip() == title:
+            inside = True
+        elif inside and line.startswith("\u2502"):
+            rows.append([cell.strip() for cell in line.strip("\u2502").split("\u2502")])
+        elif inside and line.startswith("\u2514"):
+            break
+    return rows
+
+
+def _with_optics(stat_device: dict[str, Any], **ports: dict[str, Any]) -> dict[str, Any]:
+    device = copy.deepcopy(stat_device)
+    gw = next(d for d in device["data"] if d.get("type") == "udm")
+    for port in gw["port_table"]:
+        port.update(ports.get(f"port{port['port_idx']}", {}))
+    return device
+
+
+def test_cli_status_table_shows_the_sfp_optics(stat_device, stat_health, stat_sysinfo) -> None:  # type: ignore[no-untyped-def]
+    device = _with_optics(
+        stat_device,
+        port6={"sfp_rxpower": -10.45, "sfp_txpower": 0, "sfp_temperature": "63.34"},
+        port7={},
+    )
+    output = _table_output(_models(device, stat_health, stat_sysinfo))
+    # A reported 0 is a value; a missing one is "-"; a port with none has no row.
+    assert _rows(output, "SFP optics") == [["6", "-10.45", "0.0", "63.34", "-", "-"]]
+
+
+def test_cli_status_table_without_optics_has_no_sfp_table(  # type: ignore[no-untyped-def]
+    stat_device, stat_health, stat_sysinfo
+) -> None:
+    output = _table_output(_models(stat_device, stat_health, stat_sysinfo))
+    assert "SFP optics" not in output
+
+
+@pytest.fixture
+def local_time_zone(monkeypatch: pytest.MonkeyPatch) -> Any:
+    monkeypatch.setenv("TZ", "Etc/GMT-2")  # UTC+2, no daylight saving
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_cli_status_table_shows_each_wans_run(  # type: ignore[no-untyped-def]
+    stat_device, stat_health, stat_sysinfo, local_time_zone
+) -> None:
+    device, health, sysinfo, _ = _models(stat_device, stat_health, stat_sysinfo)
+    history = SpeedtestHistory.from_api(
+        [
+            {
+                "wan_networkgroup": "WAN2",
+                "interface_name": "eth3",
+                "time": 1_700_000_000_000,
+                "download_mbps": 9320.5,
+                "upload_mbps": 8948.5,
+                "latency_ms": 117,
+            }
+        ]
+    )
+    output = _table_output((device, health, sysinfo, history))
+    assert _rows(output, "Speedtest by WAN") == [
+        ["WAN2", "9320.5", "8948.5", "117 ms", "2023-11-15 00:13"]
+    ]
+
+
+def test_cli_status_table_prints_no_address(stat_device, stat_health, stat_sysinfo) -> None:  # type: ignore[no-untyped-def]
+    # Built here so the source carries no address-shaped literal.
+    gw_mac, port_mac = (":".join(["02", "00", "00", "00", "00", n]) for n in ("01", "06"))
+    device = _with_optics(stat_device, port6={"sfp_rxpower": -1, "mac": port_mac})
+    gw = next(d for d in device["data"] if d.get("type") == "udm")
+    gw["mac"] = gw_mac
+    gw["wan1"].update(ip="192.0.2.10", ipv6=["fe80::1234", "2001:db8:1:2::1234"])
+    health = copy.deepcopy(stat_health)
+    next(s for s in health["data"] if s["subsystem"] == "wan")["wan_ip"] = "192.0.2.10"
+    output = _table_output(_models(device, health, stat_sysinfo))
+    octet = r"(?:25[0-5]|2[0-4]\d|1?\d?\d)"
+    assert not re.search(rf"(?<![\d.]){octet}(?:\.{octet}){{3}}(?![\d.])", output)
+    assert not re.search(r"(?i)(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}", output)
+    assert not re.search(r"(?i)[0-9a-f]{1,4}::|(?:[0-9a-f]{1,4}:){3}", output)
 
 
 def test_cli_speedtest_confirmed() -> None:

@@ -3,22 +3,25 @@
 All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.4.0]
 
 ### Added
 
-- Speedtest download, upload, ping and last-run sensors for each WAN uplink, read
-  from the gateway's speedtest history, so testing one WAN no longer hides the
-  result of the other. A WAN without a recorded run has no sensors. The
-  gateway-wide speedtest sensors are unchanged. `status` in the command line and
-  the MCP tool reports each WAN's last run too.
-- SFP Rx and Tx optical power and module temperature, plus module voltage and
-  current (disabled by default), created where the module and firmware report
-  them.
-- Global and link-local IPv6 address sensors for each WAN uplink (disabled by
-  default), created where the gateway reports them. Diagnostics redact both.
-  `status` in the command line and the MCP tool reports the optical readings;
-  like the other addresses, IPv6 is left out of it.
+- **Speedtest for each WAN.** Every WAN uplink gets its own download, upload,
+  ping and last-run sensors, so testing one WAN no longer hides the result of
+  the other. They do not appear for a WAN that has no recorded test, or when the
+  gateway does not provide a speedtest history. The gateway-wide speedtest
+  sensors are unchanged. `status` in the command line and the MCP tool reports
+  each WAN's last run too.
+- **SFP optics.** Rx and Tx optical power, module temperature, and module
+  voltage and current (the last two disabled by default) for each SFP+ port.
+  A sensor appears only when the gateway reports that value; DAC and copper
+  modules have no optics. `status` in the command line and the MCP tool reports
+  the readings too.
+- **WAN IPv6 addresses.** A global and a link-local address sensor for each WAN
+  uplink, both disabled by default. A sensor appears only when the gateway
+  reports that address. Diagnostics redact both, and the command line and MCP
+  tool leave addresses out. The delegated IPv6 prefix is not shown.
 
 ## [0.3.3]
 

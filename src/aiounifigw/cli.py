@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import json as jsonlib
+from datetime import datetime
 from typing import Any
 
 import aiohttp
@@ -37,6 +38,52 @@ console = Console()
 # Failures go to stderr, so `VALUE=$(unifi-gateway fingerprint)` captures a
 # fingerprint or nothing — never an error message that would then be pinned.
 err_console = Console(stderr=True)
+
+
+# The optical readings of an SFP port: column title and payload key.
+_OPTICS = (
+    ("Rx dBm", "rx_power_dbm"),
+    ("Tx dBm", "tx_power_dbm"),
+    ("Temp °C", "temperature_c"),
+    ("Voltage V", "voltage_v"),
+    ("Current mA", "current_ma"),
+)
+
+
+def _speedtest_table(wans: list[dict[str, Any]]) -> Table | None:
+    """The newest run of each WAN that has one, its time in the local zone."""
+    runs = [(w["id"], w["speedtest"]) for w in wans if w["speedtest"]]
+    if not runs:
+        return None
+    table = Table(title="Speedtest by WAN")
+    for col in ("WAN", "Down Mbit/s", "Up Mbit/s", "Ping", "Time"):
+        table.add_column(col)
+    for wan, run in runs:
+        when = datetime.fromisoformat(run["time"]).astimezone()
+        table.add_row(
+            wan,
+            str(run["download_mbps"]),
+            str(run["upload_mbps"]),
+            f"{run['ping_ms']} ms",
+            f"{when:%Y-%m-%d %H:%M}",
+        )
+    return table
+
+
+def _optics_table(ports: list[dict[str, Any]]) -> Table | None:
+    """The SFP ports whose module reports at least one optical reading."""
+    rows = [p for p in ports if any(p[key] is not None for _, key in _OPTICS)]
+    if not rows:
+        return None
+    table = Table(title="SFP optics")
+    table.add_column("Port")
+    for title, _ in _OPTICS:
+        table.add_column(title)
+    for p in rows:
+        table.add_row(
+            str(p["port"]), *("-" if p[key] is None else str(p[key]) for _, key in _OPTICS)
+        )
+    return table
 
 
 def _run(coro: Any) -> Any:
@@ -90,7 +137,7 @@ def status(as_json: bool = typer.Option(False, "--json", help="Machine-readable 
     console.print(table)
 
     wt = Table(title="WAN uplinks")
-    for col in ("WAN", "Up", "Media", "Speed", "Latency", "Avail", "Speedtest"):
+    for col in ("WAN", "Up", "Media", "Speed", "Latency", "Avail"):
         wt.add_column(col)
     for w in payload["wans"]:
         wt.add_row(
@@ -100,9 +147,11 @@ def status(as_json: bool = typer.Option(False, "--json", help="Machine-readable 
             f"{w['speed_mbps']}M",
             f"{w['latency_ms']}ms" if w["latency_ms"] is not None else "-",
             f"{w['availability']}%" if w["availability"] is not None else "-",
-            f"{run['download_mbps']} / {run['upload_mbps']}" if (run := w["speedtest"]) else "-",
         )
     console.print(wt)
+    for extra in (_speedtest_table(payload["wans"]), _optics_table(payload["sfp_ports"])):
+        if extra is not None:
+            console.print(extra)
 
 
 @app.command()

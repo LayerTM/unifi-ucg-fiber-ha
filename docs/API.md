@@ -8,7 +8,7 @@ source — it exposes only site/device summaries, not the WAN / speedtest /
 temperature / SFP payload this integration needs.
 
 Verified against a UCG-Fiber (`UDMA6A8`) on UniFi OS `6.1.12.37517` (release
-candidate), UniFi Network `11.1.65` (release candidate). `{site}` is the internal site name (usually `default`).
+candidate), UniFi Network `11.1.65`. `{site}` is the internal site name (usually `default`).
 
 ## Authentication
 
