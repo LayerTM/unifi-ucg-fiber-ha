@@ -12,17 +12,84 @@ defaults:
   run:
     shell: bash
 
+env:
+  # The repository and ref hacs/action validates, for the diagnosis of a failure.
+  HACS_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+  HACS_REF: ${{ github.event.pull_request.head.ref || github.event.ref || github.event.repository.default_branch }}
+
 jobs:
-  hacs:
+  # The validator downloads hacs.json from raw.githubusercontent.com, does not
+  # repeat a refused request and reports it as an invalid file. What fails stays
+  # with the runner (or its route) for minutes, so each try gets its own runner.
+  # The HTTP status behind it is printed when a try fails. A file that is really
+  # wrong fails all three.
+  #
+  # hacs/action is a Docker action, so the runner pulls ghcr.io/hacs/action
+  # while it sets a job up, before the first step. No step can fetch that image
+  # ahead of the runner, the way hassfest.yml does.
+  #
+  # Brand icons ship in-repo (custom_components/unifi_gateway_rest/brand/):
+  # since HA 2026.3 custom integrations provide their own icons and are no
+  # longer added to home-assistant/brands.
+  try-1:
     runs-on: ubuntu-latest
+    outputs:
+      result: ${{ steps.validate.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # hacs/action is a Docker action, so the runner pulls ghcr.io/hacs/action
-      # while it sets the job up, before the first step. No step in this job can
-      # fetch that image ahead of the runner, the way hassfest.yml does.
-      - uses: hacs/action@main
+      - id: validate
+        continue-on-error: true
+        uses: hacs/action@main
         with:
           category: integration
-          # Brand icons ship in-repo (custom_components/unifi_gateway_rest/brand/):
-          # since HA 2026.3 custom integrations provide their own icons and are no
-          # longer added to home-assistant/brands.
+      - if: steps.validate.outcome == 'failure'
+        continue-on-error: true
+        run: bash .github/scripts/hacs_diagnose.sh
+
+  try-2:
+    needs: try-1
+    if: ${{ !cancelled() && needs.try-1.outputs.result != 'success' }}
+    runs-on: ubuntu-latest
+    outputs:
+      result: ${{ steps.validate.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: validate
+        continue-on-error: true
+        uses: hacs/action@main
+        with:
+          category: integration
+      - if: steps.validate.outcome == 'failure'
+        continue-on-error: true
+        run: bash .github/scripts/hacs_diagnose.sh
+
+  try-3:
+    needs: [try-1, try-2]
+    if: >-
+      ${{ !cancelled() && needs.try-1.outputs.result != 'success'
+      && needs.try-2.outputs.result != 'success' }}
+    runs-on: ubuntu-latest
+    outputs:
+      result: ${{ steps.validate.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: validate
+        continue-on-error: true
+        uses: hacs/action@main
+        with:
+          category: integration
+      - if: steps.validate.outcome == 'failure'
+        continue-on-error: true
+        run: bash .github/scripts/hacs_diagnose.sh
+
+  # The required check.
+  hacs:
+    needs: [try-1, try-2, try-3]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.outputs.result, ' ') }}
+        run: |
+          echo "tries: $RESULTS"
+          [[ " $RESULTS " == *" success "* ]]
