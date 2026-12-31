@@ -7,7 +7,7 @@ API** (`/proxy/network/integration/v1/...`) is intentionally *not* used as a dat
 source — it exposes only site/device summaries, not the WAN / speedtest /
 temperature / SFP payload this integration needs.
 
-Verified against a UCG-Fiber (`UDMA6A8`) on UniFi OS `6.1.12.37517`, UniFi
+Verified against a UCG-Fiber (`UDMA6A8`) on UniFi OS `6.1.13.37527`, UniFi
 Network `11.1.69`. `{site}` is the internal site name (usually `default`).
 
 ## Authentication
