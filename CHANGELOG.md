@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.4.1]
+
 ### Fixed
 
 - **A console that cannot be reached is reported in readable text.** With a
