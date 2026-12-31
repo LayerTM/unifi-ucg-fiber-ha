@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Verified with UniFi OS 6.1.13 and UniFi Network 11.1.69.
+
 ## [0.4.1]
 
 ### Fixed

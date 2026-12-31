@@ -8,11 +8,29 @@ mocking dependency, works on any aiohttp.
 from __future__ import annotations
 
 import json as _json
+import socket
 from typing import Any
 
 import aiohttp
+import pytest
 import yarl
 from multidict import CIMultiDict
+
+# A port nothing can be serving. Every server these tests start binds port 0,
+# and the system hands those out from its ephemeral range, which starts far above
+# the reserved ports on every platform; so no test running in parallel can be
+# given this one. A port that was merely free a moment ago can be, and the server
+# that got it then answered the request.
+_REFUSING_PORT = 1
+
+
+def refusing_port() -> int:
+    """The refusing port, after checking that it really refuses."""
+    try:
+        socket.create_connection(("127.0.0.1", _REFUSING_PORT), timeout=1).close()
+    except ConnectionRefusedError:
+        return _REFUSING_PORT
+    pytest.fail(f"127.0.0.1:{_REFUSING_PORT} does not refuse connections on this machine")
 
 
 class FakeResponse:

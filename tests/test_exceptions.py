@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import socket
 import ssl
 
 import aiohttp
 import pytest
 from aiohttp.client_reqrep import ConnectionKey
 
+from _fake import refusing_port
 from aiounifigw.exceptions import (
     GwApiError,
     GwAuthError,
@@ -45,12 +45,6 @@ def test_describe_never_returns_empty() -> None:
 _PIN = aiohttp.Fingerprint(b"\0" * 32)
 
 
-def _closed_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
-
-
 def _key(ssl_setting: bool | aiohttp.Fingerprint) -> ConnectionKey:
     return ConnectionKey("console.test", 443, True, ssl_setting, None, None, None)
 
@@ -63,7 +57,7 @@ def _key(ssl_setting: bool | aiohttp.Fingerprint) -> ConnectionKey:
 async def test_describe_names_host_and_cause_of_a_refused_connection(
     scheme: str, ssl_setting: bool | aiohttp.Fingerprint
 ) -> None:
-    port = _closed_port()
+    port = refusing_port()
     async with aiohttp.ClientSession() as session:
         with pytest.raises(aiohttp.ClientConnectorError) as caught:
             await session.get(f"{scheme}://127.0.0.1:{port}/", ssl=ssl_setting)
